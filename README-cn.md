@@ -27,7 +27,7 @@
 
 如果没有适用于你平台的发行版，或者想自己构建，可以使用 [Nuitka](https://nuitka.net/) 编译。
 
-**环境要求：** Python 3.9+ 以及 C 编译器（Windows 上为 MSVC 或 MinGW64，Linux 和 macOS 上为 GCC/Clang）。
+**环境要求：** Python 3.9+、Nuitka 4.4 或更新版本，以及 C 编译器（Windows 上为 MSVC 或 MinGW64，Linux 和 macOS 上为 GCC/Clang）。
 
 ```bash
 # 1. 克隆仓库
@@ -35,7 +35,9 @@ git clone https://github.com/<your-username>/MinecraftToolbox.git
 cd MinecraftToolbox
 
 # 2. 安装依赖
-pip install PySide6 PySide6-Fluent-Widgets nuitka
+pip install PySide6 PySide6-Fluent-Widgets
+pip install --upgrade nuitka
+python -m nuitka --version
 
 # 3. 编译（在项目根目录运行）
 python -m nuitka --standalone --enable-plugin=pyside6 \
@@ -45,7 +47,7 @@ python -m nuitka --standalone --enable-plugin=pyside6 \
 ```
 
 编译结果位于 `dist` 目录。`--windows-console-mode=disable` 仅适用于 Windows，在其他平台上请去掉。如果想要单个可执行文件，可以加上 `--onefile`。
-PySide6 的 Nuitka 插件会自动打包 Qt 平台插件；不要再用 `--include-data-dir` 手动复制 `PySide6/plugins/platforms`。
+PySide6 6.12 需搭配 Nuitka 4.4 或更新版本。PySide6 的 Nuitka 插件会自动打包 Qt 平台插件；不要再用 `--include-data-dir` 手动复制 `PySide6/plugins/platforms`。
 
 ### 从源码运行
 

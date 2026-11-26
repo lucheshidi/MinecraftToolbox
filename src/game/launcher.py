@@ -248,11 +248,28 @@ def ensure_files(mc_path: str, vjson: dict, source: DownloadSource, fetch: Calla
 
 def build_asset_tasks_checked(mc_path: str, index: dict, source: DownloadSource) -> List[DownloadTask]:
     """Asset tasks for objects that are not already on disk."""
-    out = []
-    for t in build_asset_tasks(index, source):
-        if not os.path.isfile(os.path.join(mc_path, t.path)):
-            out.append(t)
-    return out
+    tasks = build_asset_tasks(index, source)
+    expected = {}
+    for task in tasks:
+        prefix, name = os.path.split(task.path)
+        expected.setdefault(prefix, set()).add(name)
+
+    present = {}
+    for prefix, names in expected.items():
+        directory = os.path.normpath(os.path.join(mc_path, prefix))
+        try:
+            with os.scandir(directory) as entries:
+                present[prefix] = {
+                    entry.name for entry in entries
+                    if entry.name in names and entry.is_file()
+                }
+        except FileNotFoundError:
+            present[prefix] = set()
+
+    return [
+        task for task in tasks
+        if os.path.basename(task.path) not in present[os.path.dirname(task.path)]
+    ]
 
 
 def _copy_virtual_assets(mc_path: str, index: dict, target: str) -> None:

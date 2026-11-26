@@ -7,13 +7,14 @@ import os
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 
 from src.api.endpoints import DownloadSource
 from src.download.loaders import (LoaderError, LoaderType, LoaderVersion, install_loader,
                                   loader_incompatibility, parse_optifine)
 from src.download.versions import resolve_libraries, rules_allow
 from src.game.launcher import (GameLauncher, JavaInfo, LaunchError, LaunchOptions, build_command,
-                               choose_java, ensure_files, extract_natives, offline_uuid,
+                               build_asset_tasks_checked, choose_java, ensure_files, extract_natives, offline_uuid,
                                parse_java_major, resolve_version)
 
 BM = DownloadSource.BMCLAPI
@@ -228,6 +229,26 @@ class FilesAndLaunchTests(unittest.TestCase):
         n = len(self.calls)
         ensure_files(self.root, v, BM, self.fetch, os_name="windows", arch="x64")
         self.assertEqual(self.calls[n:], [])  # everything valid on disk -> nothing re-downloaded
+
+    def test_asset_check_scans_each_hash_directory_once(self):
+        first = "aa" + "1" * 38
+        second = "aa" + "2" * 38
+        directory = os.path.join(self.root, "assets", "objects", "aa")
+        os.makedirs(directory)
+        with open(os.path.join(directory, first), "wb") as file:
+            file.write(b"present")
+        index = {"objects": {
+            "present": {"hash": first},
+            "missing": {"hash": second},
+        }}
+
+        with patch("src.game.launcher.os.scandir", wraps=os.scandir) as scan:
+            tasks = build_asset_tasks_checked(self.root, index, BM)
+
+        self.assertEqual([task.path for task in tasks], [
+            f"assets/objects/aa/{second}",
+        ])
+        scan.assert_called_once_with(os.path.normpath(directory))
 
     def test_ensure_files_reports_failure(self):
         v = resolve_version(self.root, "g")

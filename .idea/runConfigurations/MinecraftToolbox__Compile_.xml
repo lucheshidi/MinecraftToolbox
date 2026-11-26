@@ -1,6 +1,6 @@
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="MinecraftToolbox [Compile]" type="ShConfigurationType">
-    <option name="SCRIPT_TEXT" value="python -m nuitka --standalone --enable-plugin=pyside6 --include-package=src --include-qt-plugins=platforms --windows-console-mode=disable --output-dir=dist src/main.py" />
+    <option name="SCRIPT_TEXT" value=".\.venv\Scripts\python.exe -m nuitka --onefile --enable-plugin=pyside6 --include-package=src --include-package=src.api --include-package=src.download --include-package=src.game --include-package=src.gui --include-package=src.ui --include-qt-plugins=platforms --windows-console-mode=disable --output-dir=dist --output-filename=MinecraftToolbox.exe --jobs=8 --lto=no src/main.py" />
     <option name="INDEPENDENT_SCRIPT_PATH" value="true" />
     <option name="SCRIPT_PATH" value="" />
     <option name="SCRIPT_OPTIONS" value="" />

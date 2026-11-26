@@ -5,7 +5,7 @@ import unittest
 
 from PySide6.QtWidgets import QApplication, QWidget
 
-from src.gui.task_panel import TaskPanel
+from src.gui.task_page import TaskManagerPage
 from src.gui.workers import TaskRunner
 
 
@@ -13,10 +13,18 @@ app = QApplication.instance() or QApplication([])
 
 
 class TaskManagerTests(unittest.TestCase):
-    def test_task_panel_cancels_running_task(self):
+    def test_task_page_shows_empty_state(self):
+        runner = TaskRunner()
+        page = TaskManagerPage(runner)
+        self.assertEqual(page.no_tasks_label.text(), "No tasks running")
+        self.assertFalse(page.no_tasks_label.isHidden())
+        page.close()
+
+    def test_task_page_cancels_running_task_and_restores_empty_state(self):
         runner = TaskRunner()
         parent = QWidget()
-        panel = TaskPanel(runner, parent)
+        page = TaskManagerPage(runner, parent)
+        parent.show()
         started = threading.Event()
         cancelled = threading.Event()
 
@@ -32,11 +40,12 @@ class TaskManagerTests(unittest.TestCase):
         self.assertTrue(started.wait(1))
 
         deadline = time.monotonic() + 1
-        while not panel._rows and time.monotonic() < deadline:
+        while not page._rows and time.monotonic() < deadline:
             app.processEvents()
             time.sleep(0.005)
-        self.assertEqual(len(panel._rows), 1)
-        task_id, row = next(iter(panel._rows.items()))
+        self.assertEqual(len(page._rows), 1)
+        self.assertTrue(page.no_tasks_label.isHidden())
+        task_id, row = next(iter(page._rows.items()))
         row[3].click()
 
         deadline = time.monotonic() + 2
@@ -45,7 +54,7 @@ class TaskManagerTests(unittest.TestCase):
             time.sleep(0.005)
         app.processEvents()
         self.assertTrue(cancelled.is_set())
-        self.assertFalse(panel.isVisible())
+        self.assertFalse(page.no_tasks_label.isHidden())
         parent.close()
 
 

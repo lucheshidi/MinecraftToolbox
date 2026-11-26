@@ -27,7 +27,7 @@ The easiest way is to grab a prebuilt binary:
 
 If there is no build for your platform, or you want to build it yourself, compile it with [Nuitka](https://nuitka.net/).
 
-**Requirements:** Python 3.9+ and a C compiler (MSVC or MinGW64 on Windows, GCC/Clang on Linux and macOS).
+**Requirements:** Python 3.9+, Nuitka 4.4 or newer, and a C compiler (MSVC or MinGW64 on Windows, GCC/Clang on Linux and macOS).
 
 ```bash
 # 1. Clone the repository
@@ -35,7 +35,9 @@ git clone https://github.com/<your-username>/MinecraftToolbox.git
 cd MinecraftToolbox
 
 # 2. Install dependencies
-pip install PySide6 PySide6-Fluent-Widgets nuitka
+pip install PySide6 PySide6-Fluent-Widgets
+pip install --upgrade nuitka
+python -m nuitka --version
 
 # 3. Compile (run from the project root)
 python -m nuitka --standalone --enable-plugin=pyside6 \
@@ -45,7 +47,7 @@ python -m nuitka --standalone --enable-plugin=pyside6 \
 ```
 
 The result is in the `dist` folder. `--windows-console-mode=disable` only applies on Windows, so drop it on other platforms. Add `--onefile` if you want a single executable.
-The PySide6 Nuitka plugin bundles the Qt platform plugins; do not copy `PySide6/plugins/platforms` manually with `--include-data-dir`.
+Use Nuitka 4.4 or newer with PySide6 6.12. The PySide6 Nuitka plugin bundles the Qt platform plugins; do not copy `PySide6/plugins/platforms` manually with `--include-data-dir`.
 
 ### Run from source
 

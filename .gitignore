@@ -1,0 +1,32 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+
+# Test and coverage output
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Nuitka build and distribution output
+/dist/
+/build/
+/src/output/
+*.build/
+*.onefile-build/
+
+# Local IDE and assistant settings
+/.idea/MinecraftToolbox.iml
+/.idea/jsonSchemas.xml
+/.idea/misc.xml
+/.idea/modules.xml
+/.claude/settings.json
+
+# Logs and OS metadata
+*.log
+.DS_Store
+Thumbs.db
