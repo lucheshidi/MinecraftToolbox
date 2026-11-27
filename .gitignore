@@ -12,6 +12,9 @@ venv/
 .coverage.*
 htmlcov/
 
+# Portable launcher configuration and exported launch commands
+.MCTB/
+
 # Nuitka build and distribution output
 /dist/
 /build/

@@ -12,6 +12,15 @@
 - **双版本支持**：一个启动器同时支持 Minecraft Java 版和基岩版
 - **Fluent Design 界面**：基于 Qt Fluent Widgets，简洁现代
 - **随处启动**：无论你习惯哪种方式，都能方便地启动游戏
+- **多种账户**：支持离线、Microsoft Java 版账户和 Yggdrasil 认证服务器
+
+### 账户与配置
+
+- 在主页通过 Microsoft、Yggdrasil 或 Offline 标签添加账号，并从账号列表选择账号后启动游戏。Microsoft 使用 OAuth 授权码 + PKCE：启动器打开浏览器，登录并同意后会自动跳回启动器。需要在 Microsoft Entra 注册支持个人 Microsoft 账户的应用，添加“移动和桌面应用”平台及 `http://localhost` 重定向 URI，然后填写应用程序（客户端）ID。
+- Yggdrasil 使用 OAuth 设备代码流程。LittleSkin 用户需在 LittleSkin 的 OAuth 应用管理中创建应用，将回调 URL 设为 `https://open.littleskin.cn/oauth/callback`，申请 `openid`、`offline_access`、`Yggdrasil.PlayerProfiles.Select` 和 `Yggdrasil.MinecraftToken.Create` 权限，并联系 LittleSkin 申请设备代码流白名单，再填写分配的客户端 ID。登录时会打开浏览器完成授权。
+- Yggdrasil 登录提供 LittleSkin 服务器模板，也可填写支持 OAuth 发现的自定义 Yggdrasil API 根地址；需要选择本地 `authlib-injector` JAR，远程服务必须使用 HTTPS。
+- 启动器会在程序目录创建 `.MCTB/config.json` 保存设置和账号资料，在同一目录下保存实例目录和上次启动命令。认证访问令牌和密码不会写入配置；关闭程序后需要重新登录。
+- 上次启动命令会写入 `last_launch.bat`（Windows）或 `last_launch.sh`（macOS/Linux）。为避免泄露登录令牌，在线账户命令中的访问令牌会替换为环境变量占位符。
 
 ## 快速开始
 

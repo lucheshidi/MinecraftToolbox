@@ -9,7 +9,7 @@ from src.api.endpoints import DownloadSource
 from src.controller import AppController, LoaderOption
 from src.download.loaders import SELECTABLE_LOADERS, LoaderType, version_incompatibility
 from src.gui import notify
-from src.gui.workers import ProgressBridge, TaskRunner
+from src.gui.workers import TaskRunner
 from src.ui.ui_download import Ui_DownloadPage
 
 SOURCE_LABELS = [("BMCLAPI mirror", DownloadSource.BMCLAPI),
@@ -33,14 +33,14 @@ class DownloadPage(QWidget, Ui_DownloadPage):
         self.last_error = ""
         self.busy = False
         self._loaded_once = False
+        self._progress_state = None
         self._token = 0                # discards loader results of a superseded selection
 
         self.setupUi(self)
+        self.progress.setUseAni(False)
         for text, src in SOURCE_LABELS:
             self.source_combo.addItem(text, userData=src)
         self.source_combo.setCurrentIndex([s for _, s in SOURCE_LABELS].index(controller.source))
-        self._bridge = ProgressBridge(self)
-        self._bridge.changed.connect(self._on_progress)
         self._reset_loader_list()
         self._show_loader_details(None)
 
@@ -54,6 +54,8 @@ class DownloadPage(QWidget, Ui_DownloadPage):
     # ---- helpers
     def showEvent(self, event):
         super().showEvent(event)
+        if self._progress_state is not None:
+            self._apply_progress(*self._progress_state)
         if not self._loaded_once:  # fetch lazily the first time the page is opened
             self._loaded_once = True
             self.refresh_versions()
@@ -217,9 +219,18 @@ class DownloadPage(QWidget, Ui_DownloadPage):
 
     # ---- install
     def _on_progress(self, text: str, done: int, total: int):
-        self.status_label.setText(f"{text} ({done}/{total})" if total else text)
-        self.progress.setRange(0, total or 0)  # 0..0 = busy indicator
-        if total:
+        self._progress_state = (text, done, total)
+        if self.isVisible():
+            self._apply_progress(text, done, total)
+
+    def _apply_progress(self, text: str, done: int, total: int):
+        status = f"{text} ({done}/{total})" if total else text
+        if self.status_label.text() != status:
+            self.status_label.setText(status)
+        maximum = total or 0
+        if self.progress.maximum() != maximum:
+            self.progress.setRange(0, maximum)
+        if total and self.progress.value() != done:
             self.progress.setValue(done)
 
     def install(self):
@@ -243,22 +254,15 @@ class DownloadPage(QWidget, Ui_DownloadPage):
         self.progress.setVisible(True)
         self.progress.setRange(0, 0)
         self.status_label.setText(f"Installing Minecraft {info.id}...")
-        bridge = self._bridge
         self.runner.start_task(
             f"Install Minecraft {info.id}",
             lambda token, report: self.controller.install(
-                info,
-                lv,
-                api_too,
-                lambda text, done, total: (
-                    report(text, done, total),
-                    bridge.changed.emit(text, done, total),
-                ),
-                cancellation=token,
+                info, lv, api_too, report, cancellation=token
             ),
             self._installed,
             self._error,
             self._cancelled,
+            self._on_progress,
         )
 
     def _installed(self, result):

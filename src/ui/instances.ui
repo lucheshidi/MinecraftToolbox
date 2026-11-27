@@ -42,16 +42,6 @@
    <item>
     <layout class="QHBoxLayout" name="options_row">
      <item>
-      <widget class="BodyLabel" name="isolation_label">
-       <property name="text">
-        <string>Version isolation</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="SwitchButton" name="isolation_switch"/>
-     </item>
-     <item>
       <spacer name="horizontalSpacer">
        <property name="orientation">
         <enum>Qt::Orientation::Horizontal</enum>
@@ -99,11 +89,6 @@
   <customwidget>
    <class>PushButton</class>
    <extends>QPushButton</extends>
-   <header location="global">qfluentwidgets</header>
-  </customwidget>
-  <customwidget>
-   <class>SwitchButton</class>
-   <extends>QWidget</extends>
    <header location="global">qfluentwidgets</header>
   </customwidget>
   <customwidget>

@@ -78,7 +78,10 @@ class ControllerTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_source_switch_changes_manifest_url(self):
-        c = AppController(self.root, DownloadSource.MOJANG, make_fetch(self.log))
+        c = AppController(
+            self.root, DownloadSource.MOJANG, make_fetch(self.log),
+            config_file=os.path.join(self.root, "config.json"),
+        )
         c.game_versions()
         c.set_source("bmclapi")
         c.game_versions()
@@ -158,6 +161,7 @@ class GuiTests(unittest.TestCase):
         self.controller = AppController(
             self.root, DownloadSource.BMCLAPI, make_fetch(self.log),
             instances_file=os.path.join(self.root, "launcher", "instances.json"),
+            config_file=os.path.join(self.root, "launcher", "config.json"),
         )
         self.win = MainWindow(self.controller, TaskRunner(sync=True))
         self.win.show()
@@ -180,8 +184,15 @@ class GuiTests(unittest.TestCase):
 
     def test_window_renders_pages(self):
         self.assertTrue(self.win.isVisible())
+        self.assertFalse(self.win.home_page.launch_progress.isUseAni())
+        self.assertFalse(self.win.download_page.progress.isUseAni())
         for page in (self.win.download_page, self.win.instances_page, self.win.edit_page):
             self.assertIsNotNone(page)
+        self.assertFalse(hasattr(self.win.instances_page, "isolation_switch"))
+        self.assertIsNotNone(self.win.settings_page.isolation_card)
+        self.assertEqual(self.win.home_page.auth_tabs.count(), 3)
+        self.assertEqual(self.win.home_page.account_combo.count(), 1)
+        self.assertFalse(hasattr(self.win.settings_page, "auth_type_combo"))
         self.assertEqual(self.win.download_page.source_combo.count(), 2)
         self.assertEqual(self.win.edit_page.type_combo.count(), 4)
         self.assertEqual(self.win.instances_page.path_edit.text(), self.controller.mc_path)
@@ -198,6 +209,47 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(sorted(top_keys, key=ys.get), top_keys)  # Home is the top-most entry
         self.assertEqual(top_keys[0], "home")
         self.assertGreater(ys["settings"], ys[top_keys[-1]])
+
+    def test_home_auth_frame_uses_designer_size_policy(self):
+        page = self.win.home_page
+        self.assertEqual(
+            page.auth_frame.sizePolicy().verticalPolicy().name,
+            "Maximum",
+        )
+        self.assertEqual(
+            page.auth_tabs.sizePolicy().verticalPolicy().name,
+            "Maximum",
+        )
+
+    def test_home_can_select_offline_account(self):
+        page = self.win.home_page
+        page.auth_tabs.setCurrentIndex(2)
+        page.offline_username_edit.setText("OfflinePlayer")
+        page.offline_login_button.click()
+        self.assertEqual(self.controller.auth_type, "offline")
+        self.assertEqual(self.controller.player_name, "OfflinePlayer")
+        self.assertEqual(page.account_combo.currentText(), "OfflinePlayer (Offline)")
+
+    def test_yggdrasil_template_fills_server_and_custom_url_is_preserved(self):
+        page = self.win.home_page
+        index = page.yggdrasil_template_combo.findText("LittleSkin")
+        self.assertGreaterEqual(index, 0)
+        page.yggdrasil_template_combo.setCurrentIndex(index)
+        self.assertEqual(
+            page.yggdrasil_server_edit.text(),
+            "https://littleskin.cn/api/yggdrasil",
+        )
+        self.assertEqual(
+            self.controller.yggdrasil_server,
+            "https://littleskin.cn/api/yggdrasil",
+        )
+
+        page.yggdrasil_server_edit.setText("https://auth.example/api/yggdrasil")
+        self.assertEqual(page.yggdrasil_template_combo.currentText(), "Custom")
+        self.assertEqual(
+            self.controller.yggdrasil_server,
+            "https://auth.example/api/yggdrasil",
+        )
 
     def test_versions_and_loaders_fetch_automatically(self):
         self.assertFalse(any("version_manifest" in u for u in self.log))  # not before the page is opened
@@ -396,7 +448,7 @@ class GuiTests(unittest.TestCase):
         ep.set_version("v1")
         ep.type_combo.setCurrentIndex(2)  # shader packs
         self.assertEqual(ep.list.count(), 0)  # shared dir empty
-        ip.isolation_switch.setChecked(True)
+        self.win.settings_page.isolation_card.switchButton.setChecked(True)
         self.assertTrue(self.controller.isolated)
         ep.refresh()
         self.assertEqual(ep.list.count(), 1)

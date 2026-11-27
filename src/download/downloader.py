@@ -3,7 +3,7 @@
 import hashlib
 import os
 import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from typing import Callable, List, Optional
 
@@ -37,7 +37,7 @@ class TaskResult:
 
 class Downloader:
     def __init__(self, root: str, fetch: Callable[[str], bytes] = http_get,
-                 threads: int = 16, retries: int = 3, cancellation=None):
+                 threads: int = 4, retries: int = 3, cancellation=None):
         self.root = root
         self.fetch = fetch
         self.threads = max(1, threads)
@@ -103,14 +103,23 @@ class Downloader:
     def download_all(self, tasks: List[DownloadTask],
                      progress: Optional[Callable[[int, int], None]] = None) -> List[TaskResult]:
         results, done, total = [], 0, len(tasks)
+        task_iter = iter(tasks)
         with ThreadPoolExecutor(max_workers=self.threads) as ex:
-            futures = [ex.submit(self.download_one, task) for task in tasks]
-            for future in as_completed(futures):
+            pending = set()
+            for _ in range(min(total, self.threads * 2)):
+                pending.add(ex.submit(self.download_one, next(task_iter)))
+            while pending:
                 self._check_cancelled()
-                res = future.result()
-                results.append(res)
-                done += 1
-                if progress:
-                    progress(done, total)
+                completed, pending = wait(pending, return_when=FIRST_COMPLETED)
+                for future in completed:
+                    results.append(future.result())
+                    done += 1
+                    if progress:
+                        progress(done, total)
+                    try:
+                        task = next(task_iter)
+                    except StopIteration:
+                        continue
+                    pending.add(ex.submit(self.download_one, task))
         self._check_cancelled()
         return results

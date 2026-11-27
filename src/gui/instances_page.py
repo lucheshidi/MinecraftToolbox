@@ -20,7 +20,6 @@ class InstancesPage(QWidget, Ui_InstancesPage):
         self.last_error = ""
         self._ids = []
         self.setupUi(self)
-        self.isolation_switch.setChecked(controller.isolated)
 
         self.instance_row = QHBoxLayout()
         self.instance_combo = ComboBox(self)
@@ -43,7 +42,6 @@ class InstancesPage(QWidget, Ui_InstancesPage):
         self.refresh_button.clicked.connect(self.refresh)
         self.edit_button.clicked.connect(self.edit_selected)
         self.version_list.itemDoubleClicked.connect(lambda _i: self.edit_selected())
-        self.isolation_switch.checkedChanged.connect(self._on_isolation)
         self.refresh()
 
     def _error(self, msg: str):
@@ -157,9 +155,6 @@ class InstancesPage(QWidget, Ui_InstancesPage):
         self._refresh_instances()
         self.refresh()
         self.instance_changed.emit()
-
-    def _on_isolation(self, checked: bool):
-        self.controller.isolated = checked
 
     def refresh(self):
         self._refresh_instances()

@@ -3,7 +3,9 @@
 .minecraft directory backends together. The GUI only talks to this class."""
 import json
 import os
+import re
 import subprocess
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -11,8 +13,18 @@ from typing import Callable, Dict, List, Optional
 
 from PySide6.QtCore import QStandardPaths
 
+from src.app_config import config_directory, save_json, save_last_launch
 from src.api.endpoints import DownloadSource, convert_url, parse_source
 from src.api.http import http_get
+from src.auth import (
+    AuthSession,
+    AuthenticationError,
+    microsoft_login,
+    refresh_microsoft_session,
+    refresh_yggdrasil_oauth_session,
+    yggdrasil_login,
+    yggdrasil_oauth_login,
+)
 from src.download.downloader import Downloader
 from src.download.cancellation import TaskCancelled
 from src.download.loaders import (SELECTABLE_LOADERS, LoaderType, LoaderVersion,
@@ -61,7 +73,8 @@ class AppController:
     def __init__(self, mc_path: Optional[str] = None, source=DownloadSource.BMCLAPI,
                  fetch: Callable[[str], bytes] = http_get, popen: Callable = subprocess.Popen,
                  java_finder: Callable[[], List[JavaInfo]] = find_javas,
-                 instances_file: Optional[str] = None):
+                 instances_file: Optional[str] = None,
+                 config_file: Optional[str] = None):
         self.fetch = fetch
         self.popen = popen
         self.java_finder = java_finder
@@ -69,15 +82,29 @@ class AppController:
         self.java_path = ""          # empty -> auto detect
         self.max_memory_mb = 2048
         self.last_version = ""
+        self.isolated = False
+        self.auth_type = "offline"
+        self.microsoft_client_id = ""
+        self.yggdrasil_server = ""
+        self.yggdrasil_username = ""
+        self.yggdrasil_client_id = ""
+        self.authlib_injector_path = ""
+        self.auth_session: Optional[AuthSession] = None
+        self.accounts: List[dict] = []
+        self.selected_account_id = ""
+        self._account_sessions: Dict[str, AuthSession] = {}
+        self.last_launch_save_error = ""
         self._source = parse_source(source)
+        self._config_file = config_file or os.path.join(config_directory(), "config.json")
+        self._config_directory = os.path.dirname(self._config_file)
+        self._load_config()
         self._mc: Optional[MinecraftDir] = None
         self._instances: List[dict] = []
         self._active_instance_id = ""
         self._instances_file = instances_file or os.path.join(
-            QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppConfigLocation),
+            config_directory(),
             "instances.json",
         )
-        self.isolated = False
         if mc_path is None:
             self._load_instances()
         elif mc_path:
@@ -86,10 +113,273 @@ class AppController:
             except AppError:
                 pass
 
+    def _load_config(self):
+        if not os.path.isfile(self._config_file):
+            return
+        try:
+            with open(self._config_file, encoding="utf-8") as file:
+                data = json.load(file)
+        except (OSError, json.JSONDecodeError) as error:
+            raise AppError(f"Could not load launcher settings: {error}")
+        if not isinstance(data, dict):
+            raise AppError("Launcher config must be a JSON object")
+        auth_type = data.get("auth_type", self.auth_type)
+        if auth_type not in ("offline", "microsoft", "yggdrasil"):
+            raise AppError(f"Unknown account type in config: {auth_type}")
+        self.player_name = str(data.get("player_name", self.player_name))
+        self.java_path = str(data.get("java_path", self.java_path))
+        try:
+            max_memory_mb = int(data.get("max_memory_mb", self.max_memory_mb))
+        except (TypeError, ValueError):
+            raise AppError("Maximum memory in config must be an integer")
+        if not 512 <= max_memory_mb <= 65536:
+            raise AppError("Maximum memory in config must be between 512 and 65536 MB")
+        self.max_memory_mb = max_memory_mb
+        self.isolated = bool(data.get("isolated", self.isolated))
+        self.auth_type = auth_type
+        self.microsoft_client_id = str(
+            data.get("microsoft_client_id", self.microsoft_client_id)
+        )
+        self.yggdrasil_server = str(
+            data.get("yggdrasil_server", self.yggdrasil_server)
+        )
+        self.yggdrasil_username = str(
+            data.get("yggdrasil_username", self.yggdrasil_username)
+        )
+        self.yggdrasil_client_id = str(
+            data.get("yggdrasil_client_id", self.yggdrasil_client_id)
+        )
+        self.authlib_injector_path = str(
+            data.get("authlib_injector_path", self.authlib_injector_path)
+        )
+        try:
+            self._source = parse_source(data.get("download_source", self._source.value))
+        except ValueError as error:
+            raise AppError(f"Invalid download source in config: {error}")
+        self.last_version = str(data.get("last_version", ""))
+        accounts = data.get("accounts", [])
+        if not isinstance(accounts, list):
+            raise AppError("Accounts in config must be a list")
+        self.accounts = [
+            {
+                "id": item["id"],
+                "username": item["username"],
+                "auth_type": item["auth_type"],
+                "client_id": item.get("client_id", ""),
+                "yggdrasil_server": item.get("yggdrasil_server", ""),
+                "yggdrasil_username": item.get("yggdrasil_username", ""),
+            }
+            for item in accounts
+            if isinstance(item, dict)
+            and item.get("id")
+            and item.get("username")
+            and item.get("auth_type") in ("offline", "microsoft", "yggdrasil")
+        ]
+        selected_id = str(data.get("selected_account_id", ""))
+        self.selected_account_id = (
+            selected_id
+            if any(account["id"] == selected_id for account in self.accounts)
+            else ""
+        )
+        selected = self._selected_account()
+        if selected:
+            self.auth_type = selected["auth_type"]
+            self.player_name = selected["username"]
+            if selected["auth_type"] == "microsoft":
+                self.microsoft_client_id = selected.get(
+                    "client_id", self.microsoft_client_id
+                )
+            elif selected["auth_type"] == "yggdrasil":
+                self.yggdrasil_client_id = selected.get(
+                    "client_id", self.yggdrasil_client_id
+                )
+
+    def save_config(self):
+        data = {
+            "player_name": self.player_name,
+            "java_path": self.java_path,
+            "max_memory_mb": self.max_memory_mb,
+            "isolated": self.isolated,
+            "auth_type": self.auth_type,
+            "microsoft_client_id": self.microsoft_client_id,
+            "yggdrasil_server": self.yggdrasil_server,
+            "yggdrasil_username": self.yggdrasil_username,
+            "yggdrasil_client_id": self.yggdrasil_client_id,
+            "authlib_injector_path": self.authlib_injector_path,
+            "download_source": self._source.value,
+            "last_version": self.last_version,
+            "accounts": self.accounts,
+            "selected_account_id": self.selected_account_id,
+        }
+        try:
+            save_json(self._config_file, data)
+        except OSError as error:
+            raise AppError(f"Could not save launcher settings: {error}")
+
+    def login_microsoft(self, progress=None, cancellation=None) -> AuthSession:
+        try:
+            self.auth_session = microsoft_login(
+                self.microsoft_client_id, progress, cancellation
+            )
+        except AuthenticationError as error:
+            raise AppError(str(error))
+        self._remember_account(self.auth_session)
+        return self.auth_session
+
+    def login_yggdrasil(self, password: str, progress=None, cancellation=None) -> AuthSession:
+        try:
+            self.auth_session = yggdrasil_login(
+                self.yggdrasil_server, self.yggdrasil_username, password,
+                progress, cancellation,
+            )
+        except AuthenticationError as error:
+            raise AppError(str(error))
+        self._remember_account(self.auth_session)
+        return self.auth_session
+
+    def login_yggdrasil_oauth(self, progress=None, cancellation=None) -> AuthSession:
+        try:
+            self.auth_session = yggdrasil_oauth_login(
+                self.yggdrasil_server,
+                self.yggdrasil_client_id,
+                progress,
+                cancellation,
+            )
+        except AuthenticationError as error:
+            raise AppError(str(error))
+        self._remember_account(self.auth_session)
+        return self.auth_session
+
+    def use_offline_account(self, username: str):
+        username = username.strip()
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,16}", username):
+            raise AppError(
+                "Offline player name must be 1 to 16 characters using letters, numbers, or underscores"
+            )
+        account = next(
+            (
+                item for item in self.accounts
+                if item["auth_type"] == "offline"
+                and item["username"] == username
+            ),
+            None,
+        )
+        if account is None:
+            account = {"id": uuid.uuid4().hex}
+            self.accounts.append(account)
+        account.update({
+            "username": username,
+            "auth_type": "offline",
+            "client_id": "",
+            "yggdrasil_server": "",
+            "yggdrasil_username": "",
+        })
+        self.auth_type = "offline"
+        self.player_name = username
+        self.auth_session = None
+        self.selected_account_id = account["id"]
+        self.save_config()
+        return account
+
+    def _remember_account(self, session: AuthSession):
+        self.auth_type = session.auth_type
+        self.player_name = session.username
+        account = next(
+            (
+                item for item in self.accounts
+                if item["auth_type"] == session.auth_type
+                and item["username"] == session.username
+                and item.get("yggdrasil_server", "") == session.yggdrasil_server
+            ),
+            None,
+        )
+        if account is None:
+            account = {"id": uuid.uuid4().hex}
+            self.accounts.append(account)
+        account.update({
+            "username": session.username,
+            "auth_type": session.auth_type,
+            "client_id": session.client_id,
+            "yggdrasil_server": session.yggdrasil_server,
+            "yggdrasil_username": (
+                self.yggdrasil_username if session.auth_type == "yggdrasil" else ""
+            ),
+        })
+        self.selected_account_id = account["id"]
+        self.auth_session = session
+        self._account_sessions[account["id"]] = session
+        self.save_config()
+
+    def _selected_account(self):
+        return next(
+            (item for item in self.accounts if item["id"] == self.selected_account_id),
+            None,
+        )
+
+    def select_account(self, account_id: str):
+        if account_id and not any(item["id"] == account_id for item in self.accounts):
+            raise AppError("Selected account no longer exists")
+        self.selected_account_id = account_id
+        account = self._selected_account()
+        self.auth_session = self._account_sessions.get(account_id) if account else None
+        if account:
+            self.auth_type = account["auth_type"]
+            self.player_name = account["username"]
+            if account["auth_type"] == "microsoft":
+                self.microsoft_client_id = account.get(
+                    "client_id", self.microsoft_client_id
+                )
+            elif account["auth_type"] == "yggdrasil":
+                self.yggdrasil_client_id = account.get(
+                    "client_id", self.yggdrasil_client_id
+                )
+            self.yggdrasil_server = account.get(
+                "yggdrasil_server", self.yggdrasil_server
+            )
+            self.yggdrasil_username = account.get(
+                "yggdrasil_username", self.yggdrasil_username
+            )
+        else:
+            self.auth_type = "offline"
+        self.save_config()
+        return account
+
+    def remove_account(self, account_id: str):
+        account = next(
+            (item for item in self.accounts if item["id"] == account_id), None
+        )
+        if account is None:
+            raise AppError("Selected account no longer exists")
+        self.accounts.remove(account)
+        self._account_sessions.pop(account_id, None)
+        if self.selected_account_id == account_id:
+            self.selected_account_id = ""
+            self.auth_session = None
+            self.auth_type = "offline"
+        self.save_config()
+
+    def logout(self):
+        self.auth_session = None
+        self.auth_type = "offline"
+        self.selected_account_id = ""
+        self.save_config()
+
     def _load_instances(self):
-        if os.path.isfile(self._instances_file):
+        source_path = self._instances_file
+        migrated = False
+        if not os.path.isfile(self._instances_file):
+            legacy_path = os.path.join(
+                QStandardPaths.writableLocation(
+                    QStandardPaths.StandardLocation.AppConfigLocation
+                ),
+                "instances.json",
+            )
+            if os.path.isfile(legacy_path):
+                source_path = legacy_path
+                migrated = True
+        if os.path.isfile(source_path):
             try:
-                with open(self._instances_file, encoding="utf-8") as file:
+                with open(source_path, encoding="utf-8") as file:
                     saved = json.load(file)
             except (OSError, json.JSONDecodeError) as error:
                 raise AppError(f"Could not load instance directories: {error}")
@@ -109,6 +399,8 @@ class AppController:
                     self._active_instance_id = active_id
                 except McDirError:
                     self._mc = None
+            if migrated:
+                self._save_instances()
         else:
             path = default_minecraft_path()
             if path:
@@ -270,6 +562,7 @@ class AppController:
             self._source = parse_source(value)
         except ValueError as e:
             raise AppError(str(e))
+        self.save_config()
 
     @property
     def mc_path(self) -> str:
@@ -435,17 +728,73 @@ class AppController:
         return GameLauncher(self._need_mc().path, self._source, self.fetch, self.popen, self.java_finder)
 
     def launch_options(self) -> LaunchOptions:
-        return LaunchOptions(self.player_name, self.max_memory_mb, self.java_path, self.isolated)
+        session = self.auth_session
+        return LaunchOptions(
+            player_name=session.username if session else self.player_name,
+            max_memory_mb=self.max_memory_mb,
+            java_path=self.java_path,
+            isolated=self.isolated,
+            auth_uuid=session.uuid if session else "",
+            access_token=session.access_token if session else "",
+            user_type=session.user_type if session else "legacy",
+            user_properties=session.user_properties if session else "{}",
+            client_id=session.client_id if session else "",
+            xuid=session.xuid if session else "",
+            auth_type=session.auth_type if session else "offline",
+            yggdrasil_server=session.yggdrasil_server if session else "",
+            authlib_injector_path=self.authlib_injector_path,
+        )
 
     def launch(self, version_id: str, progress: Optional[Progress] = None,
                cancellation=None):
         """Download anything missing, then start the game. Returns the process handle."""
         if not version_id:
             raise AppError("Select a version to launch")
+        account = self._selected_account()
+        if (
+            account
+            and account["auth_type"] != "offline"
+            and self.auth_session is None
+        ):
+            raise AppError(
+                f"Sign in to the saved {account['auth_type']} account "
+                f"'{account['username']}' before launching"
+            )
         if cancellation:
             cancellation.check()
+        if (
+            self.auth_session
+            and self.auth_session.auth_type == "microsoft"
+            and self.auth_session.expires_at
+            and self.auth_session.expires_at <= time.time() + 60
+        ):
+            try:
+                self.auth_session = refresh_microsoft_session(
+                    self.auth_session, cancellation
+                )
+                if self.selected_account_id:
+                    self._account_sessions[self.selected_account_id] = self.auth_session
+            except AuthenticationError as error:
+                raise AppError(str(error))
+        elif (
+            self.auth_session
+            and self.auth_session.auth_type == "yggdrasil"
+            and self.auth_session.expires_at
+            and self.auth_session.expires_at <= time.time() + 60
+        ):
+            try:
+                self.auth_session = refresh_yggdrasil_oauth_session(
+                    self.auth_session
+                )
+                if self.selected_account_id:
+                    self._account_sessions[self.selected_account_id] = (
+                        self.auth_session
+                    )
+            except AuthenticationError as error:
+                raise AppError(str(error))
         try:
-            proc = self._launcher().launch(
+            launcher = self._launcher()
+            proc = launcher.launch(
                 version_id, self.launch_options(), progress, cancellation
             )
         except TaskCancelled:
@@ -457,6 +806,24 @@ class AppController:
         except Exception as e:
             raise AppError(f"Launch failed: {e}")
         self.last_version = version_id
+        self.last_launch_save_error = ""
+        try:
+            self.save_config()
+        except AppError as error:
+            self.last_launch_save_error = str(error)
+        if launcher.last_plan is not None:
+            try:
+                save_last_launch(
+                    launcher.last_plan.command,
+                    launcher.last_plan.cwd,
+                    self._config_directory,
+                )
+            except OSError as error:
+                command_error = f"Could not save launch command: {error}"
+                self.last_launch_save_error = (
+                    f"{self.last_launch_save_error}; {command_error}"
+                    if self.last_launch_save_error else command_error
+                )
         return proc
 
     # ---- local versions & resources

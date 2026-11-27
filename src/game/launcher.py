@@ -328,6 +328,15 @@ class LaunchOptions:
     width: int = 0
     height: int = 0
     fullscreen: bool = False
+    auth_uuid: str = ""
+    access_token: str = ""
+    user_type: str = "legacy"
+    user_properties: str = "{}"
+    client_id: str = ""
+    xuid: str = ""
+    auth_type: str = "offline"
+    yggdrasil_server: str = ""
+    authlib_injector_path: str = ""
 
 
 @dataclass
@@ -373,8 +382,10 @@ def build_command(mc_path: str, vjson: dict, opts: LaunchOptions, java: JavaInfo
     ctx = {
         "auth_player_name": name, "version_name": vid, "game_directory": game_dir,
         "assets_root": assets["root"], "assets_index_name": assets["index"],
-        "auth_uuid": offline_uuid(name), "auth_access_token": "0", "auth_session": "0",
-        "clientid": "", "auth_xuid": "", "user_type": "legacy", "user_properties": "{}",
+        "auth_uuid": opts.auth_uuid or offline_uuid(name),
+        "auth_access_token": opts.access_token or "0", "auth_session": "0",
+        "clientid": opts.client_id, "auth_xuid": opts.xuid,
+        "user_type": opts.user_type, "user_properties": opts.user_properties,
         "version_type": vjson.get("type", "release"), "game_assets": assets["game_assets"],
         "natives_directory": natives_dir, "launcher_name": LAUNCHER_NAME,
         "launcher_version": LAUNCHER_VERSION, "classpath": sep.join(cp),
@@ -399,6 +410,16 @@ def build_command(mc_path: str, vjson: dict, opts: LaunchOptions, java: JavaInfo
     if not main:
         raise LaunchError("Version JSON has no mainClass")
     user_jvm = [f"-Xmx{max(256, int(opts.max_memory_mb))}m", "-Dfile.encoding=UTF-8", *opts.extra_jvm_args]
+    if opts.auth_type == "yggdrasil":
+        if not opts.authlib_injector_path or not os.path.isfile(opts.authlib_injector_path):
+            raise LaunchError(
+                "Choose a valid authlib-injector JAR in the Home page's Yggdrasil tab"
+            )
+        if not opts.yggdrasil_server:
+            raise LaunchError("Yggdrasil server URL is missing")
+        user_jvm.append(
+            f"-javaagent:{opts.authlib_injector_path}={opts.yggdrasil_server}"
+        )
     cmd = [java.path, *user_jvm, *jvm, main, *game]
     return LaunchPlan(cmd, game_dir, java, natives_dir)
 
@@ -409,6 +430,7 @@ class GameLauncher:
                  popen: Callable = subprocess.Popen, java_finder: Callable[[], List[JavaInfo]] = find_javas):
         self.mc_path, self.source, self.fetch = mc_path, source, fetch
         self.popen, self.java_finder = popen, java_finder
+        self.last_plan: Optional[LaunchPlan] = None
 
     def pick_java(self, vjson: dict, java_path: str = "") -> JavaInfo:
         if java_path:
@@ -443,6 +465,7 @@ class GameLauncher:
     def launch(self, vid: str, opts: LaunchOptions, progress=None, cancellation=None):
         """Prepare and start the game; returns the process handle (never waits for it)."""
         plan = self.prepare(vid, opts, progress, cancellation)
+        self.last_plan = plan
         kwargs = {"cwd": plan.cwd}
         if os.name == "nt":
             kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)

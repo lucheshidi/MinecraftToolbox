@@ -18,8 +18,7 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QListWidgetItem, QSizePolicy,
     QSpacerItem, QVBoxLayout, QWidget)
 
-from qfluentwidgets import (BodyLabel, LineEdit, ListWidget, PushButton,
-    SwitchButton)
+from qfluentwidgets import (BodyLabel, LineEdit, ListWidget, PushButton)
 
 class Ui_InstancesPage(object):
     def setupUi(self, InstancesPage):
@@ -51,16 +50,6 @@ class Ui_InstancesPage(object):
 
         self.options_row = QHBoxLayout()
         self.options_row.setObjectName(u"options_row")
-        self.isolation_label = BodyLabel(InstancesPage)
-        self.isolation_label.setObjectName(u"isolation_label")
-
-        self.options_row.addWidget(self.isolation_label)
-
-        self.isolation_switch = SwitchButton(InstancesPage)
-        self.isolation_switch.setObjectName(u"isolation_switch")
-
-        self.options_row.addWidget(self.isolation_switch)
-
         self.horizontalSpacer = QSpacerItem(40, 20, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
 
         self.options_row.addItem(self.horizontalSpacer)
@@ -93,7 +82,6 @@ class Ui_InstancesPage(object):
         self.path_label.setText(QCoreApplication.translate("InstancesPage", u".minecraft directory", None))
         self.path_edit.setPlaceholderText(QCoreApplication.translate("InstancesPage", u"No .minecraft directory selected", None))
         self.browse_button.setText(QCoreApplication.translate("InstancesPage", u"Browse...", None))
-        self.isolation_label.setText(QCoreApplication.translate("InstancesPage", u"Version isolation", None))
         self.refresh_button.setText(QCoreApplication.translate("InstancesPage", u"Rescan", None))
         self.edit_button.setText(QCoreApplication.translate("InstancesPage", u"Edit selected version", None))
         pass

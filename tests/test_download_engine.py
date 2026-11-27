@@ -108,6 +108,9 @@ class DownloaderTests(unittest.TestCase):
             self.assertEqual(sha1_of_file(os.path.join(self.root, t.path)), t.sha1)
         self.assertFalse([n for n in os.listdir(os.path.join(self.root, "d")) if n.endswith(".part")])
 
+    def test_default_worker_count_is_conservative(self):
+        self.assertEqual(Downloader(self.root).threads, 4)
+
     def test_sha1_mismatch_fails_and_retries(self):
         n = []
 

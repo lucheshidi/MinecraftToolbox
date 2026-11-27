@@ -22,7 +22,7 @@ class MainWindow(FluentWindow):
         self.download_page = DownloadPage(self.controller, self.task_runner, self)
         self.instances_page = InstancesPage(self.controller, self)
         self.edit_page = VersionEditPage(self.controller, self)
-        self.settings_page = SettingsPage(self.controller, self)
+        self.settings_page = SettingsPage(self.controller, parent=self)
         self.task_page = TaskManagerPage(self.task_runner, self)
         # Navigation order: Home is always the first (top) entry.
         self.addSubInterface(self.home_page, FluentIcon.HOME, "Home")
