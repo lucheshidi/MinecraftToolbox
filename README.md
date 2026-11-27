@@ -27,6 +27,8 @@ The easiest way is to grab a prebuilt binary:
 
 If there is no build for your platform, or you want to build it yourself, compile it with [Nuitka](https://nuitka.net/).
 
+GitHub Actions also builds onefile executables for amd64 and arm64 on Windows, Linux, and macOS. Each platform workflow runs on pushes, pull requests, or manual dispatch and uploads its binaries as workflow artifacts.
+
 **Requirements:** Python 3.9+, Nuitka 4.4 or newer, and a C compiler (MSVC or MinGW64 on Windows, GCC/Clang on Linux and macOS).
 
 ```bash

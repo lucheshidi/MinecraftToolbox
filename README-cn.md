@@ -36,6 +36,8 @@
 
 如果没有适用于你平台的发行版，或者想自己构建，可以使用 [Nuitka](https://nuitka.net/) 编译。
 
+GitHub Actions 也会为 Windows、Linux 和 macOS 的 amd64、arm64 构建 onefile 可执行文件。每个平台的工作流会在推送、拉取请求或手动触发时运行，并将构建产物上传为工作流 artifact。
+
 **环境要求：** Python 3.9+、Nuitka 4.4 或更新版本，以及 C 编译器（Windows 上为 MSVC 或 MinGW64，Linux 和 macOS 上为 GCC/Clang）。
 
 ```bash
