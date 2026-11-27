@@ -40,7 +40,8 @@ jobs:
 
       - name: Build onefile executable
         run: >-
-          python -m nuitka --onefile --enable-plugin=pyside6
+          python -m nuitka --onefile --assume-yes-for-downloads
+          --enable-plugin=pyside6
           --include-package=src --include-package=src.api
           --include-package=src.download --include-package=src.game
           --include-package=src.gui --include-package=src.ui

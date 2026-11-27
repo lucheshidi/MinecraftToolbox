@@ -38,18 +38,21 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install PySide6 PySide6-Fluent-Widgets "Nuitka>=4.4"
 
-      - name: Build onefile executable
+      - name: Build macOS application bundle
         run: >-
-          python -m nuitka --onefile --enable-plugin=pyside6
+          python -m nuitka --mode=app --enable-plugin=pyside6
           --include-package=src --include-package=src.api
           --include-package=src.download --include-package=src.game
           --include-package=src.gui --include-package=src.ui
           --include-qt-plugins=platforms --output-dir=dist
           --output-filename=MinecraftToolbox --jobs=8 --lto=no src/main.py
 
-      - name: Upload executable
+      - name: Package macOS application bundle
+        run: ditto -c -k --sequesterRsrc --keepParent dist/MinecraftToolbox.app dist/MinecraftToolbox-macos-${{ matrix.arch }}.zip
+
+      - name: Upload macOS application bundle
         uses: actions/upload-artifact@v7
         with:
           name: MinecraftToolbox-macos-${{ matrix.arch }}
-          path: dist/MinecraftToolbox
+          path: dist/MinecraftToolbox-macos-${{ matrix.arch }}.zip
           if-no-files-found: error
