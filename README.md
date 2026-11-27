@@ -1,5 +1,10 @@
 # MinecraftToolbox
 
+[![Build Windows](https://github.com/lucheshidi/MinecraftToolbox/actions/workflows/build-windows.yml/badge.svg)](https://github.com/lucheshidi/MinecraftToolbox/actions/workflows/build-windows.yml)
+[![Build macOS](https://github.com/lucheshidi/MinecraftToolbox/actions/workflows/build-macos.yml/badge.svg)](https://github.com/lucheshidi/MinecraftToolbox/actions/workflows/build-macos.yml)
+[![Build Linux](https://github.com/lucheshidi/MinecraftToolbox/actions/workflows/build-linux.yml/badge.svg)](https://github.com/lucheshidi/MinecraftToolbox/actions/workflows/build-linux.yml)
+
+
 [English](README.md) | [简体中文](README-cn.md)
 
 A tiny Minecraft launcher built with **PySide6** and **Qt Fluent Design**.
