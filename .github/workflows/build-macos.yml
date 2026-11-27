@@ -45,6 +45,7 @@ jobs:
           --include-package=src.download --include-package=src.game
           --include-package=src.gui --include-package=src.ui
           --include-qt-plugins=platforms --output-dir=dist
+          --output-folder-name=MinecraftToolbox
           --output-filename=MinecraftToolbox --jobs=8 --lto=no src/main.py
 
       - name: Package macOS application bundle
