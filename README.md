@@ -66,6 +66,7 @@ python -m src.main
 ### Development notes
 
 - UI layouts live in `src/ui/*.ui`. After editing one, regenerate the Python code with `python tools/compile_ui.py` (runs `pyside6-uic`); never edit `src/ui/ui_*.py` by hand.
+- The launcher version is configured in `src/project_config.py` as `CURRENT_VERSION`. Update it manually before a release or push. GitHub Actions appends the current 7-character commit hash during the build (for example, `1.0-g0c85fbc`); this only changes the build workspace and is not committed back to the repository.
 - All network calls are specified in [`docs/API.md`](docs/API.md) and implemented in `src/api/`.
 
 ## License

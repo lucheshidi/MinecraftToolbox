@@ -38,6 +38,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install PySide6 PySide6-Fluent-Widgets "Nuitka>=4.4"
 
+      - name: Add Git commit to build version
+        env:
+          BUILD_COMMIT: ${{ github.sha }}
+        run: python tools/set_build_commit.py --commit "$BUILD_COMMIT"
+
       - name: Build onefile executable
         run: >-
           python -m nuitka --onefile --enable-plugin=pyside6

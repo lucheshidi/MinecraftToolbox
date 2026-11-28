@@ -75,6 +75,7 @@ python -m src.main
 ### 开发说明
 
 - 界面布局位于 `src/ui/*.ui`，修改后运行 `python tools/compile_ui.py`（调用 `pyside6-uic`）重新生成代码；请勿手动修改 `src/ui/ui_*.py`。
+- 启动器版本在 `src/project_config.py` 的 `CURRENT_VERSION` 中；发布或推送前请手动更新该值。GitHub Actions 构建时会在版本后追加当前提交的 7 位哈希（例如 `1.0-g0c85fbc`）；此修改只发生在构建工作区，不会提交回仓库。
 - 所有网络 API 调用均以 [`docs/API.md`](docs/API.md) 为准，实现位于 `src/api/`。
 
 ## 许可证

@@ -15,7 +15,8 @@ from src.download.loaders import (LoaderError, LoaderType, LoaderVersion, instal
 from src.download.versions import resolve_libraries, rules_allow
 from src.game.launcher import (GameLauncher, JavaInfo, LaunchError, LaunchOptions, build_command,
                                build_asset_tasks_checked, choose_java, ensure_files, extract_natives, offline_uuid,
-                               parse_java_major, resolve_version)
+                               parse_java_major, resolve_version, LAUNCHER_VERSION)
+from src.project_config import launcher_version
 
 BM = DownloadSource.BMCLAPI
 J8, J17, J21 = JavaInfo("j8", 8), JavaInfo("j17", 17), JavaInfo("j21", 21)
@@ -148,6 +149,13 @@ class VersionJsonTests(unittest.TestCase):
         c = plan.command
         self.assertEqual(c[0], "j17")
         self.assertIn("-Xmx3000m", c)
+        self.assertIn("-Dminecraft.launcher.brand=MinecraftToolbox", c)
+        self.assertIn(
+            f"-Dminecraft.launcher.version={LAUNCHER_VERSION}", c
+        )
+        self.assertEqual(
+            launcher_version("0c85fbc123456789"), "0.1-g0c85fbc"
+        )
         self.assertNotIn("-XstartOnFirstThread", c)       # osx-only rule
         self.assertNotIn("--demo", c)                      # feature rule off
         i = c.index("-cp")

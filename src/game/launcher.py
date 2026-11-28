@@ -22,9 +22,10 @@ from src.api.http import http_get
 from src.download.downloader import Downloader
 from src.download.versions import (DownloadTask, Library, build_asset_tasks, current_arch,
                                    current_os, resolve_libraries, rules_allow)
+from src.project_config import launcher_version
 
 LAUNCHER_NAME = "MinecraftToolbox"
-LAUNCHER_VERSION = "0.1"
+LAUNCHER_VERSION = launcher_version()
 
 
 class LaunchError(Exception):
@@ -409,7 +410,13 @@ def build_command(mc_path: str, vjson: dict, opts: LaunchOptions, java: JavaInfo
     main = vjson.get("mainClass")
     if not main:
         raise LaunchError("Version JSON has no mainClass")
-    user_jvm = [f"-Xmx{max(256, int(opts.max_memory_mb))}m", "-Dfile.encoding=UTF-8", *opts.extra_jvm_args]
+    user_jvm = [
+        f"-Xmx{max(256, int(opts.max_memory_mb))}m",
+        "-Dfile.encoding=UTF-8",
+        "-Dminecraft.launcher.brand=MinecraftToolbox",
+        f"-Dminecraft.launcher.version={LAUNCHER_VERSION}",
+        *opts.extra_jvm_args,
+    ]
     if opts.auth_type == "yggdrasil":
         if not opts.authlib_injector_path or not os.path.isfile(opts.authlib_injector_path):
             raise LaunchError(
